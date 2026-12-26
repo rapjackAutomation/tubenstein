@@ -29,3 +29,8 @@ Synthesized classical music: background themes (Für Elise, Minuet in G, Eine kl
 
 ## Controls
 ← → / A D, or touch & hold the left/right half of the screen.
+
+## Intro, finish & iPhone sound
+- Each level opens with an alien waving a "LV n" flag and posing (add a photo for the **Alien head** in Customize), then GO!
+- Reaching the end triggers a bike stunt (flip/corkscrew + confetti) and a cinematic diagonal swipe to the continue screen.
+- iOS: sound starts on your first tap; a silent keep-alive audio element lets sound play even with the ringer switch on silent.
