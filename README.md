@@ -21,8 +21,11 @@ Menu → **Customize**: upload your own photos for the rider, cookies, obstacles
 ## Power-ups
 🛡 shield (absorbs one hit), 🧲 magnet (grabs cookies from farther away), ⏱ slow-mo.
 
+## Flying
+Collect 3 ⭐ tokens to leave the tube and fly through the clouds for a few seconds: a line of cookies runs down the center and bombs hug the outside, so stay centered.
+
 ## Sound
-Synthesized classical-music effects: cookies play *Ode to Joy* note by note, finishing a level plays Beethoven's 5th motif. Toggle with the speaker button.
+Synthesized classical music: background themes (Für Elise, Minuet in G, Eine kleine Nachtmusik), cookies play *Ode to Joy* note by note, finishing a level plays Beethoven's 5th motif, plus effects for hits, shields, near misses, tokens and flying. Sound starts on your first tap/key press. Toggle with the speaker button.
 
 ## Controls
 ← → / A D, or touch & hold the left/right half of the screen.
