@@ -17,6 +17,7 @@
   <p class="sub">Ride the tube. Eat the cookies. Dodge the monsters.</p>
   <label class="row">Start level <select id="levelSel"></select></label>
   <button id="play" class="big">Play</button>
+  <button id="mshop">🍪 Shop</button>
   <button id="custom">Customize</button>
   <p class="hint">Steer: ← → / A D, or touch &amp; hold left / right side of the screen.</p>
   <p id="best" class="hint"></p>
@@ -26,7 +27,16 @@
   <h2 id="btitle"></h2>
   <p id="bbody"></p>
   <button id="bnext" class="big">Next</button>
+  <button id="bshop">🍪 Shop</button>
   <button id="bmenu">Menu</button>
+</div>
+
+<div id="shop" class="overlay hidden">
+  <h2>Cookie Shop</h2>
+  <p id="bank" class="bank"></p>
+  <p class="hint">Spend cookies on history finds. Items go from oldest to newest!</p>
+  <div id="items"></div>
+  <button id="shopdone" class="big">Done</button>
 </div>
 
 <div id="settings" class="overlay hidden">
@@ -43,6 +53,7 @@
 
 <button id="mute" title="Sound">🔊</button>
 
+<script src="items.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

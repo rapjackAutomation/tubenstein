@@ -34,3 +34,11 @@ Synthesized classical music: background themes (Für Elise, Minuet in G, Eine kl
 - Each level opens with an alien waving a "LV n" flag and posing (add a photo for the **Alien head** in Customize), then GO!
 - Reaching the end triggers a bike stunt (flip/corkscrew + confetti) and a cinematic diagonal swipe to the continue screen.
 - iOS: sound starts on your first tap; a silent keep-alive audio element lets sound play even with the ringer switch on silent.
+
+## Cookie shop
+Cookies you collect are banked after every level (or crash). Spend them in the **🍪 Shop** (main menu or between levels) on 15 history items listed oldest → newest, each with a 3rd-grade "did you know" lesson. Each item changes the look of the game:
+- **Scenery** (cave paintings, pyramids, Colosseum, castle, Moon): new tube colors, patterns and wall decorations
+- **Cookies** (Persian sugar, gingerbread, Dutch koekje, cream sandwich, chocolate chip)
+- **Rocks** (meteorite, amber, flint, catapult stone, cannonball)
+
+One item per category can be in use; your own photos from Customize always win over shop looks. Items are in `web/items.js`.

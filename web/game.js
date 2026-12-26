@@ -14,6 +14,7 @@ addEventListener('resize', resize); resize();
 const KEY = 'tubeenstein.v1';
 const DEFAULTS = { name: 'Tubey', hue: 200, bg: '#120a1f', sprites: {}, best: 0, unlocked: 1 };
 let S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
+S.owned = S.owned || {}; S.equip = S.equip || {}; S.bank = S.bank || 0;
 function safeParse(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -83,7 +84,7 @@ function buildSettingsUI() {
 $('#name').oninput = e => { S.name = e.target.value; save(); };
 $('#hue').oninput = e => { S.hue = +e.target.value; save(); };
 $('#bg').oninput = e => { S.bg = e.target.value; save(); };
-$('#sreset').onclick = () => { if (confirm('Reset customization?')) { S = Object.assign({}, DEFAULTS, { best: S.best, unlocked: S.unlocked }); save(); loadImages(); buildSettingsUI(); } };
+$('#sreset').onclick = () => { if (confirm('Reset customization?')) { S = Object.assign({}, DEFAULTS, { best: S.best, unlocked: S.unlocked, bank: S.bank, owned: S.owned, equip: S.equip }); save(); loadImages(); buildSettingsUI(); } };
 $('#custom').onclick = () => { buildSettingsUI(); show('settings'); };
 $('#sdone').onclick = () => show('menu');
 
@@ -260,27 +261,52 @@ function showResults() {
   state = 'between';
   const bonus = got * 5 + lives * 100; score += bonus;
   if (levelNo + 1 > S.unlocked) S.unlocked = levelNo + 1;
-  S.best = Math.max(S.best, score); save();
+  S.bank += got; S.best = Math.max(S.best, score); save();
   $('#btitle').textContent = `Level ${levelNo} complete!`;
-  $('#bbody').textContent = `Cookies ${got}/${L.cookies.length} • Lives ${lives} • Score ${score}`;
+  $('#bbody').textContent = `Cookies ${got}/${L.cookies.length} • Lives ${lives} • Score ${score}\n+${got} 🍪 banked (total ${S.bank})`;
   $('#bnext').textContent = `Level ${levelNo + 1}`; $('#bnext').onclick = () => startLevel(levelNo + 1);
   show('between');
 }
 function gameOver() {
-  state = 'between'; fly.t = 0; musicStop(); sfx.lose(); S.best = Math.max(S.best, score); save();
+  state = 'between'; fly.t = 0; musicStop(); sfx.lose(); S.bank += got; S.best = Math.max(S.best, score); save();
   $('#btitle').textContent = 'Wiped out!';
-  $('#bbody').textContent = `Reached level ${levelNo} • Score ${score}`;
+  $('#bbody').textContent = `Reached level ${levelNo} • Score ${score}\n+${got} 🍪 banked (total ${S.bank})`;
   $('#bnext').textContent = 'Retry level'; $('#bnext').onclick = () => { lives = 3; startLevel(levelNo); };
   show('between');
 }
+$('#bshop').onclick = () => openShop('between');
+$('#mshop').onclick = () => openShop('menu');
 $('#bmenu').onclick = () => { musicStop(); wipe.p = 0; fillMenu(); show('menu'); state = 'menu'; };
 $('#play').onclick = () => newGame(+$('#levelSel').value);
 function fillMenu() {
   const sel = $('#levelSel'); sel.innerHTML = '';
   for (let i = 1; i <= S.unlocked; i++) sel.add(new Option(i, i));
   sel.value = S.unlocked;
-  $('#best').textContent = S.best ? `Best score: ${S.best}` : '';
+  $('#best').textContent = (S.best ? `Best score: ${S.best}  •  ` : '') + `🍪 ${S.bank}`;
 }
+
+// ---------- shop ----------
+let shopBack = 'menu';
+function openShop(from) { shopBack = from; buildShop(); show('shop'); }
+function buildShop() {
+  $('#bank').textContent = `🍪 ${S.bank} cookies`;
+  const box = $('#items'); box.innerHTML = '';
+  for (const it of ITEMS) {
+    const owned = !!S.owned[it.id], on = S.equip[it.cat] === it.id;
+    const d = document.createElement('div'); d.className = 'item' + (on ? ' on' : '');
+    d.innerHTML = `<div class="top"><span class="ic">${it.icon}</span><div class="nm"><b>${it.name}</b><small>${it.when}</small></div><span class="tag">${CAT_LABEL[it.cat]}</span></div><p>${it.lesson}</p>`;
+    const b = document.createElement('button');
+    if (!owned) {
+      b.textContent = `Buy 🍪 ${it.cost}`; b.disabled = S.bank < it.cost; b.style.opacity = b.disabled ? .5 : 1;
+      b.onclick = () => { S.bank -= it.cost; S.owned[it.id] = true; S.equip[it.cat] = it.id; save(); sfx.power(); buildShop(); };
+    } else {
+      b.textContent = on ? 'Using ✓ (tap to remove)' : 'Use this';
+      b.onclick = () => { if (on) delete S.equip[it.cat]; else S.equip[it.cat] = it.id; save(); sfx.click(); buildShop(); };
+    }
+    d.append(b); box.append(d);
+  }
+}
+$('#shopdone').onclick = () => { if (shopBack === 'menu') fillMenu(); show(shopBack); };
 
 // ---------- input ----------
 addEventListener('keydown', e => {
@@ -324,7 +350,7 @@ function startFly() {
 const flySpeed = () => L.speed * 2.2;
 dbg.startFly = () => state === 'play' && startFly();
 dbg.finish = () => state === 'play' && endLevel();
-dbg.state = () => state;
+dbg.state = () => state; dbg.S = () => S;
 dbg.intro = intro; dbg.fin = fin;
 function newCloud(d) { const a = Math.random() * 6.2832, r = 0.5 + Math.random() * 2.2; return { d, x: Math.cos(a) * r, y: Math.sin(a) * r, size: 0.25 + Math.random() * 0.5 }; }
 function endFly() {
@@ -399,7 +425,8 @@ function update(dt) {
 
 // ---------- render ----------
 const THEMES = 5;
-function design(z) { return (Math.floor(z / 70) + levelNo) % THEMES; }
+const scene = () => SCENES[S.equip.scene] || null;
+function design(z) { const sc = scene(), k = Math.floor(z / 70) + levelNo; return sc ? sc.pat[k % sc.pat.length] : k % THEMES; }
 function cellOn(d, j, z) {
   switch (d) {
     case 0: return j & 1;
@@ -419,7 +446,8 @@ let frac = 0;
 
 function render(time) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = S.bg; ctx.fillRect(0, 0, W, H);
+  const SC = scene();
+  ctx.fillStyle = SC ? SC.bg : S.bg; ctx.fillRect(0, 0, W, H);
   if (!L) return;
   const cx0 = W / 2, cy0 = H * 0.46, R0 = Math.min(W, H * 1.1) * 0.5;
   ctx.translate(cx0, cy0); ctx.rotate(roll); ctx.translate(-cx0, -cy0);
@@ -444,7 +472,7 @@ function render(time) {
   const twist = time * 0.0002;
   for (let i = N - 1; i >= 0; i--) {
     const z = base + i, d = design(z), a = rx[i], fog = Math.pow(1 - i / N, 1.4);
-    const hue = (S.hue + z * 0.9 + d * 45) % 360;
+    const hue = SC ? (SC.hue + z * SC.drift + d * SC.dh) % 360 : (S.hue + z * 0.9 + d * 45) % 360;
     const n0 = rx[i], n1 = rx[i + 1];
     if (wallPattern) {
       const sc = rr[i] / R0 * 1.5;
@@ -453,7 +481,7 @@ function render(time) {
     for (let j = 0; j < SECT; j++) {
       const a0 = j / SECT * 6.2832 + twist * 0 + (d === 2 ? z * 0.05 : 0), a1 = a0 + 6.2832 / SECT + 0.005;
       const on = cellOn(d, j, z);
-      ctx.fillStyle = `hsl(${hue},70%,${(on ? 52 : 30) * (0.25 + 0.75 * fog)}%)`;
+      ctx.fillStyle = `hsl(${hue},${SC ? SC.sat : 70}%,${(on ? 52 : 30) * (SC ? SC.lit : 1) * (0.25 + 0.75 * fog)}%)`;
       ctx.beginPath();
       ctx.moveTo(n0 + Math.sin(a0) * rr[i], ry[i] + Math.cos(a0) * rr[i]);
       ctx.lineTo(n0 + Math.sin(a1) * rr[i], ry[i] + Math.cos(a1) * rr[i]);
@@ -462,6 +490,7 @@ function render(time) {
       ctx.closePath(); ctx.fill();
       if (wallPattern) { ctx.globalAlpha = 0.45 * fog + 0.1; ctx.fillStyle = wallPattern; ctx.fill(); ctx.globalAlpha = 1; }
     }
+    if (SC && i > 1 && z % 9 === 0) wallEmoji(SC, z, i);
     const b = buckets[i];
     if (b) for (const o of b) drawObj(o, o.type ? 'power' : o.hit === undefined ? 'cookie' : 'obstacle', time);
     if (i === bikeI && state !== 'intro') drawBike(time);
@@ -475,6 +504,14 @@ function render(time) {
   if (state === 'finish') drawFinishFx();
   hud();
   drawWipe();
+}
+function wallEmoji(SC, z, i) {
+  const list = [...SC.emoji.matchAll(/\p{Extended_Pictographic}\uFE0F?/gu)].map(m => m[0]);
+  const a = ((z * 2654435761) >>> 0) % 628 / 100, ring = rr[i] * 0.93, size = rr[i] * 0.3;
+  ctx.save(); ctx.globalAlpha = 0.85 * Math.pow(1 - i / N, 1.2);
+  ctx.translate(rx[i] + Math.sin(a) * ring, ry[i] + Math.cos(a) * ring); ctx.rotate(-a);
+  ctx.font = `${Math.round(size)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(list[z % list.length], 0, 0); ctx.restore();
 }
 const POWER_COL = { shield: '#339af0', magnet: '#e64980', slow: '#40c057', token: '#fab005' };
 const POWER_ICON = { shield: '🛡', magnet: '🧲', slow: '⏱', token: '⭐' };
@@ -499,6 +536,10 @@ function drawSprite(o, kind, px, py, size, time) {
   if (im && im.complete && im.naturalWidth) {
     const k = size * 2 / Math.max(im.naturalWidth, im.naturalHeight);
     ctx.drawImage(im, -im.naturalWidth * k / 2, -im.naturalHeight * k / 2, im.naturalWidth * k, im.naturalHeight * k);
+  } else if (kind === 'cookie' && COOKIE_SKIN[S.equip.cookie]) {
+    COOKIE_SKIN[S.equip.cookie](size);
+  } else if (kind === 'obstacle' && ROCK_SKIN[S.equip.rock]) {
+    ROCK_SKIN[S.equip.rock](size);
   } else if (kind === 'cookie') {
     ctx.fillStyle = '#c68642'; ctx.beginPath(); ctx.arc(0, 0, size, 0, 7); ctx.fill();
     ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = size * 0.12; ctx.stroke();
@@ -512,6 +553,65 @@ function drawSprite(o, kind, px, py, size, time) {
   }
   ctx.restore();
 }
+const disc = (r, c, x = 0, y = 0) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+const COOKIE_SKIN = {
+  persian(s) {
+    disc(s, '#f1d9a0'); ctx.strokeStyle = '#d9b36b'; ctx.lineWidth = s * .1; ctx.stroke();
+    ctx.fillStyle = '#fff8e1'; ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const r = k & 1 ? s * .3 : s * .72, a = k / 10 * 6.2832 - 1.57; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+    ctx.closePath(); ctx.fill();
+  },
+  ginger(s) {
+    ctx.fillStyle = '#9a5a2a'; ctx.strokeStyle = '#6e3b17'; ctx.lineWidth = s * .08;
+    ctx.beginPath(); ctx.arc(0, -s * .62, s * .36, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-s * .3, -s * .3, s * .6, s * .75);
+    ctx.fillRect(-s * .85, -s * .28, s * 1.7, s * .26);
+    ctx.fillRect(-s * .5, s * .3, s * .38, s * .7); ctx.fillRect(s * .12, s * .3, s * .38, s * .7);
+    disc(s * .06, '#fff', -s * .12, -s * .66); disc(s * .06, '#fff', s * .12, -s * .66);
+    disc(s * .07, '#fff', 0, -s * .05); disc(s * .07, '#fff', 0, s * .2);
+  },
+  dutch(s) {
+    disc(s, '#b9772f'); ctx.strokeStyle = '#7a4a1a'; ctx.lineWidth = s * .09; ctx.stroke();
+    ctx.lineWidth = s * .07; for (const r of [.7, .4]) { ctx.beginPath(); ctx.arc(0, 0, s * r, 0, 7); ctx.stroke(); }
+    for (let k = 0; k < 4; k++) { const a = k * 1.5708 + .78; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * s * .7, Math.sin(a) * s * .7); ctx.stroke(); }
+  },
+  oreo(s) {
+    disc(s, '#2b1b14'); ctx.strokeStyle = '#f5efe0'; ctx.lineWidth = s * .12; ctx.beginPath(); ctx.arc(0, 0, s * .98, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#4a3226'; ctx.lineWidth = s * .07; ctx.beginPath(); ctx.arc(0, 0, s * .62, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#4a3226'; for (let k = 0; k < 8; k++) { const a = k / 8 * 6.2832; ctx.fillRect(Math.cos(a) * s * .3 - s * .05, Math.sin(a) * s * .3 - s * .05, s * .1, s * .1); }
+  },
+  chip(s) {
+    disc(s * 1.05, '#e0a95a'); ctx.strokeStyle = '#a86b2c'; ctx.lineWidth = s * .1; ctx.stroke();
+    ctx.fillStyle = '#3b2314'; for (const [a, b] of [[-.45, -.35], [.35, -.45], [0, .05], [-.35, .5], [.45, .38], [.05, -.65]]) ctx.fillRect(a * s - s * .12, b * s - s * .12, s * .26, s * .22);
+  },
+};
+const ROCK_SKIN = {
+  meteor(s) {
+    ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = s * .6; disc(s * .95, '#3a3030'); ctx.shadowBlur = 0;
+    ctx.strokeStyle = '#ff8a1f'; ctx.lineWidth = s * .09; ctx.beginPath(); ctx.moveTo(-s * .6, -s * .2); ctx.lineTo(-s * .1, s * .1); ctx.lineTo(s * .1, -s * .35); ctx.lineTo(s * .6, s * .15); ctx.stroke();
+    disc(s * .18, '#251c1c', s * .3, s * .45);
+  },
+  amber(s) {
+    ctx.shadowColor = '#ffb300'; ctx.shadowBlur = s * .5; disc(s * .95, '#f59f00'); ctx.shadowBlur = 0;
+    disc(s * .6, '#ffc94d', -s * .1, -s * .1); disc(s * .2, '#fff3bf', -s * .35, -s * .4);
+    ctx.fillStyle = '#4a2e0a'; ctx.beginPath(); ctx.ellipse(s * .15, s * .15, s * .3, s * .13, .5, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#4a2e0a'; ctx.lineWidth = s * .04; for (const d of [-.3, 0, .3]) { ctx.beginPath(); ctx.moveTo(s * .15 + d * s * .4, s * .15); ctx.lineTo(s * .15 + d * s * .6, s * .45); ctx.stroke(); }
+  },
+  flint(s) {
+    ctx.fillStyle = '#41454d'; ctx.strokeStyle = '#15171b'; ctx.lineWidth = s * .08;
+    ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * .7, -s * .1); ctx.lineTo(s * .45, s * .9); ctx.lineTo(-s * .5, s * .8); ctx.lineTo(-s * .8, -s * .15); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#8b919c'; ctx.beginPath(); ctx.moveTo(-s * .3, -s * .4); ctx.lineTo(s * .05, -s * .75); ctx.stroke();
+  },
+  catapult(s) {
+    disc(s * .95, '#9a9486'); ctx.strokeStyle = '#5e594e'; ctx.lineWidth = s * .08; ctx.stroke();
+    disc(s * .3, '#b8b2a2', -s * .3, -s * .3); disc(s * .12, '#6f6a5e', s * .3, s * .2); disc(s * .09, '#6f6a5e', -s * .1, s * .5);
+  },
+  cannon(s) {
+    disc(s * .95, '#15151a'); disc(s * .3, '#5a5f6b', -s * .3, -s * .3);
+    ctx.strokeStyle = '#c9a227'; ctx.lineWidth = s * .09; ctx.beginPath(); ctx.moveTo(s * .5, -s * .7); ctx.quadraticCurveTo(s * .9, -s * 1.1, s * 1.05, -s * .8); ctx.stroke();
+    disc(s * .1, '#ff6a00', s * 1.05, -s * .8);
+  },
+};
 function drawBike(time) {
   const r = ringAt(BIKE_D), ring = r.r * 0.78;
   const px = r.x + Math.sin(ang) * ring, py = r.y + Math.cos(ang) * ring;
