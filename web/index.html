@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#120a1f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<title>Tubeenstein</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="menu" class="overlay">
+  <h1>TUBE<span>EN</span>STEIN</h1>
+  <p class="sub">Ride the tube. Eat the cookies. Dodge the monsters.</p>
+  <label class="row">Start level <select id="levelSel"></select></label>
+  <button id="play" class="big">Play</button>
+  <button id="custom">Customize</button>
+  <p class="hint">Steer: ← → / A D, or touch &amp; hold left / right side of the screen.</p>
+  <p id="best" class="hint"></p>
+</div>
+
+<div id="between" class="overlay hidden">
+  <h2 id="btitle"></h2>
+  <p id="bbody"></p>
+  <button id="bnext" class="big">Next</button>
+  <button id="bmenu">Menu</button>
+</div>
+
+<div id="settings" class="overlay hidden">
+  <h2>Customize</h2>
+  <p class="hint">Use your own photos as game objects. Images stay on your device.</p>
+  <label class="row">Rider name <input id="name" maxlength="16"></label>
+  <label class="row">Tube color <input id="hue" type="range" min="0" max="359"></label>
+  <label class="row">Background <input id="bg" type="color"></label>
+  <label class="row">Crop photos round <input id="round" type="checkbox" checked></label>
+  <div id="slots"></div>
+  <button id="sdone" class="big">Done</button>
+  <button id="sreset">Reset all</button>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
