@@ -86,22 +86,63 @@ $('#sreset').onclick = () => { if (confirm('Reset customization?')) { S = Object
 $('#custom').onclick = () => { buildSettingsUI(); show('settings'); };
 $('#sdone').onclick = () => show('menu');
 
+// ---------- classical sound effects (synthesized, no assets) ----------
+let AC = null;
+const midi = m => 440 * Math.pow(2, (m - 69) / 12);
+function tone(m, dur = 0.25, type = 'triangle', vol = 0.18, delay = 0) {
+  if (!AC || S.mute) return;
+  const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = midi(m);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+// Beethoven "Ode to Joy": each cookie plays the next note, so a trail plays the tune
+const ODE = [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, 62, 64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 62, 60, 60];
+const sfx = {
+  cookie() { tone(ODE[melody++ % ODE.length] + 12, 0.28); },
+  hit() { [40, 41, 46].forEach(m => tone(m, 0.5, 'sawtooth', 0.12)); },
+  shield() { tone(66, 0.3, 'square', 0.1); tone(60, 0.4, 'square', 0.1, 0.08); },
+  power() { [72, 76, 79, 84].forEach((m, i) => tone(m, 0.25, 'triangle', 0.16, i * 0.07)); },
+  win() { [67, 67, 67, 63].forEach((m, i) => tone(m, i < 3 ? 0.18 : 0.9, 'triangle', 0.22, i * 0.22)); // Beethoven 5th
+          [65, 65, 65, 62].forEach((m, i) => tone(m, i < 3 ? 0.18 : 1.1, 'triangle', 0.22, 1.2 + i * 0.22)); },
+  lose() { [69, 65, 62, 57].forEach((m, i) => tone(m, 0.5, 'triangle', 0.2, i * 0.28)); },
+};
+function initAudio() {
+  if (!AC) { const C = window.AudioContext || window.webkitAudioContext; if (C) AC = new C(); }
+  if (AC && AC.state === 'suspended') AC.resume();
+}
+const muteBtn = $('#mute');
+function paintMute() { muteBtn.textContent = S.mute ? '🔇' : '🔊'; }
+muteBtn.onclick = () => { S.mute = !S.mute; save(); paintMute(); initAudio(); };
+paintMute();
+addEventListener('pointerdown', initAudio);
+addEventListener('keydown', initAudio);
+
 // ---------- levels ----------
 function makeLevel(n) {
   const rnd = mulberry(n * 7919 + 13);
   const L = {
-    n, len: 300 + n * 120, speed: 13 + n * 1.5, amp: 0.7 + n * 0.22, seed: n * 3.7,
-    cookies: [], obstacles: [],
+    n, len: 300 + n * 70, speed: Math.min(26, 11 + n * 0.7), amp: Math.min(3.2, 0.7 + n * 0.12), seed: n * 3.7,
+    cookies: [], obstacles: [], powers: [],
   };
   // cookie trails that snake around the tube
   for (let z = 25; z < L.len - 15; z += 22 + rnd() * 14) {
     const a0 = rnd() * 6.28, dir = rnd() < .5 ? -1 : 1, cnt = 5 + (rnd() * 6 | 0), curl = 0.1 + rnd() * 0.25;
     for (let k = 0; k < cnt; k++) L.cookies.push({ z: z + k * 1.4, a: a0 + dir * k * curl, got: false });
   }
-  const gap = Math.max(6, 16 - n * 1.2);
+  const types = ['shield', 'magnet', 'slow'];
+  for (let z = 60; z < L.len - 20; z += 55 + rnd() * 35) {
+    const a = rnd() * 6.28;
+    if (L.cookies.some(c => Math.abs(c.z - z) < 2 && Math.abs(wrap(c.a - a)) < .5)) continue;
+    L.powers.push({ z, a, got: false, type: types[rnd() * 3 | 0] });
+  }
+  // obstacles must never hide in the lane of a cookie trail (or power-up) the player is chasing
+  const blocked = (z, a) => [...L.cookies, ...L.powers].some(c => c.z - z > -2 && c.z - z < 6 && Math.abs(wrap(c.a - a)) < 0.9);
+  const gap = Math.max(8, 18 - n * 0.6);
   for (let z = 30; z < L.len - 10; z += gap * (0.6 + rnd() * 0.8)) {
     const a = rnd() * 6.28;
-    if (L.cookies.some(c => Math.abs(c.z - z) < 1.5 && Math.abs(wrap(c.a - a)) < .5)) continue;
+    if (blocked(z, a)) continue;
     L.obstacles.push({ z, a, hit: false, v: rnd() * 1e3 | 0 });
   }
   return L;
@@ -112,12 +153,15 @@ const curveX = (L, z) => L.amp * (Math.sin(z * 0.021 + L.seed) + 0.6 * Math.sin(
 const curveY = (L, z) => L.amp * 0.6 * Math.sin(z * 0.017 + L.seed * 3);
 
 // ---------- state ----------
+let melody = 0;
+let pw = { shield: false, magnet: 0, slow: 0 };
 let state = 'menu', L, pos, ang, angV, lives, score, got, combo, hurt, roll, t0, levelNo;
 const N = 56, SECT = 24, BIKE_D = 1.6;
 const input = { l: false, r: false };
 
 function startLevel(n) {
-  levelNo = n; L = makeLevel(n); pos = 0; ang = 0; angV = 0; got = 0; hurt = 0; roll = 0; combo = 0;
+  levelNo = n; L = makeLevel(n); pos = 0; ang = 0; angV = 0; got = 0; hurt = 0; roll = 0; combo = 0; melody = 0;
+  pw = { shield: false, magnet: 0, slow: 0 };
   if (n === S.startedAt || n === 1 || !lives) lives = 3;
   state = 'play'; show(null);
 }
@@ -126,7 +170,7 @@ function show(id) {
   for (const o of document.querySelectorAll('.overlay')) o.classList.toggle('hidden', o.id !== id);
 }
 function endLevel() {
-  state = 'between';
+  state = 'between'; sfx.win();
   const bonus = got * 5 + lives * 100; score += bonus;
   if (levelNo + 1 > S.unlocked) S.unlocked = levelNo + 1;
   S.best = Math.max(S.best, score); save();
@@ -136,7 +180,7 @@ function endLevel() {
   show('between');
 }
 function gameOver() {
-  state = 'between'; S.best = Math.max(S.best, score); save();
+  state = 'between'; sfx.lose(); S.best = Math.max(S.best, score); save();
   $('#btitle').textContent = 'Wiped out!';
   $('#bbody').textContent = `Reached level ${levelNo} • Score ${score}`;
   $('#bnext').textContent = 'Retry level'; $('#bnext').onclick = () => { lives = 3; startLevel(levelNo); };
@@ -175,16 +219,22 @@ function update(dt) {
   const steer = (input.r ? 1 : 0) - (input.l ? 1 : 0);
   angV += (steer * 3.4 - angV) * Math.min(1, dt * 9);
   ang = wrap(ang + angV * dt);
-  const speed = (L.speed * (1 + pos / L.len * 0.3)) * (hurt > 1 ? 0.5 : 1);
+  const speed = (L.speed * (1 + pos / L.len * 0.15)) * (hurt > 1 ? 0.5 : 1) * (pw.slow > 0 ? 0.6 : 1);
   pos += speed * dt;
-  hurt = Math.max(0, hurt - dt);
+  hurt = Math.max(0, hurt - dt); pw.magnet = Math.max(0, pw.magnet - dt); pw.slow = Math.max(0, pw.slow - dt);
   roll += (curveX(L, pos) * 0.05 - roll) * Math.min(1, dt * 3);
-  for (const c of L.cookies) if (!c.got && Math.abs(c.z - pos - BIKE_D) < 0.7 && Math.abs(wrap(c.a - ang)) < 0.38) {
-    c.got = true; got++; combo++; score += 10 + Math.min(combo, 10);
+  const mg = pw.magnet > 0;
+  for (const c of L.cookies) if (!c.got && Math.abs(c.z - pos - BIKE_D) < (mg ? 2.5 : 0.7) && Math.abs(wrap(c.a - ang)) < (mg ? 1.0 : 0.38)) {
+    c.got = true; got++; combo++; score += 10 + Math.min(combo, 10); sfx.cookie();
+  }
+  for (const p of L.powers) if (!p.got && Math.abs(p.z - pos - BIKE_D) < 0.9 && Math.abs(wrap(p.a - ang)) < 0.45) {
+    p.got = true; score += 25; sfx.power();
+    if (p.type === 'shield') pw.shield = true; else if (p.type === 'magnet') pw.magnet = 8; else pw.slow = 6;
   }
   for (const o of L.obstacles) if (!o.hit && Math.abs(o.z - pos - BIKE_D) < 0.6 && Math.abs(wrap(o.a - ang)) < 0.34) {
-    o.hit = true; combo = 0;
-    if (hurt <= 0) { lives--; hurt = 2.5; if (lives <= 0) return gameOver(); }
+    o.hit = true; combo = 0; melody = 0;
+    if (pw.shield) { pw.shield = false; hurt = 0.8; sfx.shield(); }
+    else if (hurt <= 0) { lives--; hurt = 2.5; sfx.hit(); if (lives <= 0) return gameOver(); }
   }
   if (pos >= L.len) endLevel();
 }
@@ -227,6 +277,7 @@ function render(time) {
   const buckets = Array.from({ length: N }, () => []);
   const bikeI = Math.min(N - 1, (BIKE_D + frac) | 0);
   for (const c of L.cookies) if (!c.got) { const i = Math.floor(c.z - pos + frac); if (i >= 1 && i < N) buckets[i].push(c); }
+  for (const p of L.powers) if (!p.got) { const i = Math.floor(p.z - pos + frac); if (i >= 1 && i < N) buckets[i].push(p); }
   for (const o of L.obstacles) { const i = Math.floor(o.z - pos + frac); if (i >= 1 && i < N) buckets[i].push(o); }
 
   // far cap
@@ -254,7 +305,7 @@ function render(time) {
       if (wallPattern) { ctx.globalAlpha = 0.45 * fog + 0.1; ctx.fillStyle = wallPattern; ctx.fill(); ctx.globalAlpha = 1; }
     }
     const b = buckets[i];
-    if (b) for (const o of b) drawObj(o, o.hit === undefined ? 'cookie' : 'obstacle', time);
+    if (b) for (const o of b) drawObj(o, o.type ? 'power' : o.hit === undefined ? 'cookie' : 'obstacle', time);
     if (i === bikeI) drawBike(time);
   }
   // finish line hint
@@ -263,10 +314,19 @@ function render(time) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   hud();
 }
+const POWER_COL = { shield: '#339af0', magnet: '#e64980', slow: '#40c057' };
+const POWER_ICON = { shield: '🛡', magnet: '🧲', slow: '⏱' };
 function drawObj(o, kind, time) {
   const r = ringAt(o.z - pos), ring = r.r * 0.82;
   const px = r.x + Math.sin(o.a) * ring, py = r.y + Math.cos(o.a) * ring;
   const size = r.r * (kind === 'cookie' ? 0.17 : 0.26);
+  if (kind === 'power') {
+    ctx.save(); ctx.translate(px, py + Math.sin(time / 200) * size * .1);
+    ctx.fillStyle = POWER_COL[o.type]; ctx.shadowColor = POWER_COL[o.type]; ctx.shadowBlur = size;
+    ctx.beginPath(); ctx.arc(0, 0, size * 1.1, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.font = `${Math.round(size * 1.4)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+    ctx.fillText(POWER_ICON[o.type], 0, 0); ctx.restore(); return;
+  }
   const list = IMG[kind];
   ctx.save(); ctx.translate(px, py);
   if (kind === 'obstacle') ctx.rotate(-o.a);
@@ -293,6 +353,7 @@ function drawBike(time) {
   const s = r.r * 0.2;
   if (hurt > 0 && Math.floor(time / 90) % 2) return;
   ctx.save(); ctx.translate(px, py); ctx.rotate(-ang + angV * 0.04);
+  if (pw.shield) { ctx.strokeStyle = '#74c0fc'; ctx.lineWidth = s * .12; ctx.beginPath(); ctx.arc(0, 0, s * 1.5, 0, 7); ctx.stroke(); }
   const im = IMG.bike && IMG.bike[0];
   if (im && im.complete && im.naturalWidth) {
     ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(0, s * .85, s * .35, s * .8, 0, 0, 7); ctx.fill(); // wheel under photo
@@ -317,6 +378,12 @@ function hud() {
   const p = Math.min(1, pos / L.len);
   ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff40'; ctx.fillRect(f, H - f * 1.2, W - f * 2, f * .4);
   ctx.fillStyle = '#7f7'; ctx.fillRect(f, H - f * 1.2, (W - f * 2) * p, f * .4);
+  ctx.textAlign = 'right'; ctx.font = `${f}px system-ui`;
+  let ph = f * 4.4;
+  if (pw.shield) { ctx.fillText('🛡 shield', W - f, ph); ph += f * 1.2; }
+  if (pw.magnet > 0) { ctx.fillText(`🧲 ${Math.ceil(pw.magnet)}s`, W - f, ph); ph += f * 1.2; }
+  if (pw.slow > 0) { ctx.fillText(`⏱ ${Math.ceil(pw.slow)}s`, W - f, ph); }
+  ctx.font = `bold ${f}px system-ui`;
   if (combo > 2) { ctx.textAlign = 'center'; ctx.fillStyle = '#ffd43b'; ctx.fillText(`combo x${combo}`, W / 2, f * 1.6); }
 }
 

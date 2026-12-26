@@ -18,5 +18,11 @@ APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
 ## Customize
 Menu → **Customize**: upload your own photos for the rider, cookies, obstacles (multiple allowed) and tube wall texture; pick tube color/background and your name. Photos are downscaled and stored locally (never uploaded).
 
+## Power-ups
+🛡 shield (absorbs one hit), 🧲 magnet (grabs cookies from farther away), ⏱ slow-mo.
+
+## Sound
+Synthesized classical-music effects: cookies play *Ode to Joy* note by note, finishing a level plays Beethoven's 5th motif. Toggle with the speaker button.
+
 ## Controls
 ← → / A D, or touch & hold the left/right half of the screen.
